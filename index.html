@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>消消乐 · 自定义图案版</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;}
+body{background:#111;color:#fff;padding:14px 12px 30px;overflow-y:scroll;overflow-x:hidden;}
+.container{max-width:480px;margin:0 auto;}
+.info{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 8px;margin-bottom:8px;font-size:14px;color:#ddd;}
+.info div{text-align:center;background:#1b1b1b;padding:6px 4px;border-radius:8px;}
+.info b{color:#ffd700;font-weight:600;}
+.status{font-size:12px;color:#888;margin-bottom:8px;min-height:16px;}
+
+.goal{margin:10px 0 2px;}
+.bar{height:8px;background:#262626;border-radius:6px;overflow:hidden;}
+#barFill{height:100%;width:0;background:linear-gradient(90deg,#3a7bd5,#ffd700);transition:width .25s ease;}
+.goal-txt{font-size:12px;color:#999;margin-top:6px;text-align:center;}
+
+#gameBoard{
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:6px;
+  background:#1e1e1e;
+  padding:8px;
+  border-radius:10px;
+  touch-action:manipulation;
+  aspect-ratio:1/1;
+  contain:layout paint style;
+}
+.cell{
+  position:relative;
+  width:100%;
+  aspect-ratio:1/1;
+  background:#2a2a2a;
+  border-radius:8px;
+  overflow:hidden;
+  border:2px solid transparent;
+  cursor:pointer;
+  transition:border-color .1s ease,box-shadow .1s ease;
+  -webkit-tap-highlight-color:transparent;
+  -webkit-backface-visibility:hidden;
+  backface-visibility:hidden;
+}
+.cell.swapping{transition:transform .18s ease;}
+.cell.selected{border-color:#ffd700;box-shadow:0 0 10px rgba(255,215,0,.5);}
+.cell img{width:100%;height:100%;object-fit:cover;pointer-events:none;display:none;}
+.cell .emo{
+  position:absolute;inset:0;
+  display:none;align-items:center;justify-content:center;
+  font-size:clamp(20px,6.5vw,38px);
+  pointer-events:none;user-select:none;
+}
+.cell.pop{animation:pop .28s ease forwards;will-change:transform,opacity;}
+@keyframes pop{
+  0%{transform:scale(1);opacity:1;}
+  50%{transform:scale(1.25);opacity:1;}
+  100%{transform:scale(0);opacity:0;}
+}
+.cell.drop{animation:drop .3s ease;}
+@keyframes drop{
+  from{transform:translateY(-26px);opacity:0;}
+  to{transform:translateY(0);opacity:1;}
+}
+.cell.shake{animation:shake .25s ease;}
+@keyframes shake{
+  0%,100%{transform:translateX(0);}
+  25%{transform:translateX(-6px);}
+  75%{transform:translateX(6px);}
+}
+
+.btns{margin:14px 0 8px;display:flex;gap:8px;flex-wrap:wrap;}
+button{
+  padding:9px 14px;font-size:14px;cursor:pointer;border:none;border-radius:8px;
+  background:#3a7bd5;color:#fff;transition:opacity .15s;
+}
+button:active{opacity:.75;}
+button.ghost{background:#333;color:#ddd;}
+button.gold{background:#c9931e;}
+
+/* 设置面板 */
+.mask{
+  position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:99;
+  display:flex;align-items:flex-end;justify-content:center;
+}
+.panel{
+  width:100%;max-width:480px;max-height:88vh;overflow-y:auto;
+  background:#1b1b1b;border-radius:16px 16px 0 0;padding:18px 16px 26px;
+  -webkit-overflow-scrolling:touch;
+}
+.panel h3{font-size:17px;margin-bottom:4px;}
+.panel .sub{font-size:12px;color:#888;margin-bottom:14px;line-height:1.6;}
+.group-title{font-size:13px;color:#9ad;margin:14px 0 8px;font-weight:600;}
+.presets{display:flex;flex-wrap:wrap;gap:8px;}
+.preset{
+  flex:1 1 30%;min-width:96px;
+  background:#262626;border-radius:10px;padding:8px 6px;text-align:center;
+  cursor:pointer;border:2px solid transparent;transition:.15s;
+}
+.preset .row{font-size:18px;line-height:1.2;letter-spacing:1px;white-space:nowrap;overflow:hidden;}
+.preset .nm{font-size:11px;color:#999;margin-top:4px;}
+.preset.on{border-color:#4c9dff;background:#1d2a3d;}
+.counts{display:flex;gap:8px;flex-wrap:wrap;}
+.count{
+  padding:7px 14px;background:#262626;border-radius:20px;font-size:13px;cursor:pointer;
+  border:2px solid transparent;
+}
+.count.on{border-color:#4c9dff;color:#8ec5ff;}
+.upload{
+  display:block;width:100%;padding:14px;border:1px dashed #444;border-radius:10px;
+  text-align:center;font-size:13px;color:#9ad;cursor:pointer;background:#202020;
+}
+.upload input{display:none;}
+.save-row{background:#232323;border-radius:10px;padding:11px 12px;margin-bottom:10px;}
+.save-row .t{font-size:13px;color:#e6e6e6;margin-bottom:3px;}
+.save-row .d{font-size:12px;color:#8b8b8b;margin-bottom:9px;line-height:1.5;}
+.save-row .ops{display:flex;gap:8px;}
+.save-row .ops button{flex:1;padding:9px;font-size:13px;border-radius:8px;}
+.save-row .ops .del{background:#3a2a2a;color:#e08a8a;}
+.thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.thumb{width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #3a3a3a;}
+.panel-btns{display:flex;gap:10px;margin-top:20px;}
+.panel-btns button{flex:1;padding:12px;font-size:15px;}
+.close-btn{background:#333;color:#ddd;}
+
+/* 弹窗 */
+.pop-mask{
+  position:fixed;inset:0;background:rgba(0,0,0,.78);
+  display:flex;align-items:center;justify-content:center;z-index:120;
+}
+.pop-box{background:#222;padding:28px 26px;border-radius:14px;text-align:center;min-width:230px;}
+.pop-box h3{font-size:16px;margin-bottom:20px;font-weight:600;line-height:1.6;white-space:pre-line;}
+.hidden{display:none;}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="info">
+    <div>关卡 <b id="level">1</b>/10</div>
+    <div>时间 <b id="timer">70</b>s</div>
+    <div>本关 <b id="cur">0</b>/<b id="need">1000</b></div>
+    <div>总分 <b id="score">0</b></div>
+  </div>
+  <div class="status" id="diag"></div>
+
+  <div id="gameBoard"></div>
+
+  <div class="goal">
+    <div class="bar"><div id="barFill"></div></div>
+    <div class="goal-txt" id="goalTxt">本关目标 1000 分</div>
+  </div>
+
+  <div class="btns">
+    <button id="startBtn">开始本关</button>
+    <button id="resetBtn" class="ghost">重置</button>
+    <button id="shuffleBtn" class="ghost">全部打乱</button>
+    <button id="soundBtn" class="ghost">声音：开</button>
+    <button id="themeBtn" class="gold">换图案</button>
+    <button id="saveBtn" class="ghost">存档</button>
+  </div>
+</div>
+
+<audio id="bgm" loop></audio>
+
+<!-- 图案设置面板 -->
+<div class="mask hidden" id="themeMask">
+  <div class="panel">
+    <h3>自己设置小图案</h3>
+    <div class="sub">选内置主题，或上传你自己的图片。设置会自动保存在本机，下次打开还是这套图案。</div>
+
+    <div class="group-title">内置主题</div>
+    <div class="presets" id="presetList"></div>
+
+    <div class="group-title">上传自己的图片（可多选，最多 18 张）</div>
+    <label class="upload">
+      点这里选择图片
+      <input type="file" id="fileInput" accept="image/*" multiple>
+    </label>
+    <div class="thumbs" id="thumbList"></div>
+
+    <div class="group-title">用几种图案</div>
+    <div class="counts" id="countList"></div>
+
+    <div class="panel-btns">
+      <button class="close-btn" id="cancelBtn">取消</button>
+      <button id="applyBtn">应用</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask hidden" id="saveMask">
+  <div class="panel">
+    <h3>存档</h3>
+    <div class="sub">保存关卡、总分和当前棋盘。读档后会从保存那一刻的剩余时间接着玩。</div>
+    <div id="saveList"></div>
+    <div class="panel-btns">
+      <button class="close-btn" id="saveClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="pop-mask hidden" id="popWin">
+  <div class="pop-box">
+    <h3 id="popText"></h3>
+    <button id="popNext">继续</button>
+  </div>
+</div>
+
+<script>
+/* ============ 基础参数 ============ */
+const TOTAL_LEVEL = 10;
+const TIME_PER_LEVEL = 70;
+const TARGET_STEP = 1000;      // 第 n 关目标 = n × 1000
+const SCORE_PER_TILE = 50;     // 每消掉一个小图案的分数
+const SIZE = 6;
+const GAP = 6;
+const SWAP_MS = 180;
+const STORE_KEY = 'match3_theme_v2';
+const SAVE_KEY = 'match3_saves_v1';
+
+/* ============ 内置主题 ============ */
+const PRESETS = {
+  fruit: { name:'水果', items:['🍎','🍌','🍇','🍉','🍑','🍓','🥝','🍍','🍒','🥥','🍋','🥭','🫐','🍊','🍐','🍏','🥕','🌽'] },
+  animal:{ name:'动物', items:['🐶','🐱','🐼','🐷','🐸','🐵','🦊','🐯','🐰','🐻','🐨','🐮','🦁','🐔','🐧','🦄','🐙','🐳'] },
+  face:  { name:'表情', items:['😀','😎','😍','🤩','😭','😡','🥳','🤔','😴','🤯','😇','🥺','😜','🤪','🤑','😱','😏','🥶'] },
+  gem:   { name:'宝石', items:['💎','🔶','🔷','🔴','🟠','🟡','🟢','🔵','🟣','⚫','⚪','❤️','💛','💚','💙','💜','🧡','🤍'] },
+  food:  { name:'零食', items:['🍔','🍟','🍕','🌭','🍜','🍩','🍰','🍦','🍫','🍬','🧁','🍪','🥐','🍗','🥟','🍙','🍡','🥧'] },
+  color: { name:'纯色卡', type:'color', items:['#e74c3c','#e67e22','#f1c40f','#2ecc71','#1abc9c','#3498db','#9b59b6','#e84393','#fd79a8','#00b894','#0984e3','#6c5ce7','#d63031','#fdcb6e','#55efc4','#74b9ff','#a29bfe','#ffeaa7'] }
+};
+const COUNT_OPTIONS = [6,8,10,12,18];
+
+/* ============ 状态 ============ */
+let level = 1, score = 0, timeLeft = TIME_PER_LEVEL;
+let levelStartScore = 0, levelNeed = TARGET_STEP, lastWasWin = false, targetReached = false;
+let timerId = null, board = [], cells = [];
+let selected = null, gameRunning = false, animating = false;
+let soundOn = true;
+
+/* 图案集：每项 {t:'emoji'|'img'|'color', v:'值'} */
+let tiles = [];
+/* 当前主题配置（持久化用） */
+let cfg = { mode:'preset', preset:'fruit', count:8, images:[] };
+
+const boardEl = document.getElementById('gameBoard');
+const levelEl = document.getElementById('level');
+const timerEl = document.getElementById('timer');
+const scoreEl = document.getElementById('score');
+const curEl = document.getElementById('cur');
+const needEl = document.getElementById('need');
+const barFill = document.getElementById('barFill');
+const goalTxt = document.getElementById('goalTxt');
+const startBtn = document.getElementById('startBtn');
+const resetBtn = document.getElementById('resetBtn');
+const shuffleBtn = document.getElementById('shuffleBtn');
+const soundBtn = document.getElementById('soundBtn');
+const themeBtn = document.getElementById('themeBtn');
+const diag = document.getElementById('diag');
+const popWin = document.getElementById('popWin');
+const popText = document.getElementById('popText');
+const popNext = document.getElementById('popNext');
+const bgm = document.getElementById('bgm');
+
+const themeMask = document.getElementById('themeMask');
+const presetList = document.getElementById('presetList');
+const countList = document.getElementById('countList');
+const fileInput = document.getElementById('fileInput');
+const thumbList = document.getElementById('thumbList');
+const cancelBtn = document.getElementById('cancelBtn');
+const applyBtn = document.getElementById('applyBtn');
+const saveBtn = document.getElementById('saveBtn');
+const saveMask = document.getElementById('saveMask');
+const saveList = document.getElementById('saveList');
+const saveClose = document.getElementById('saveClose');
+
+/* 面板里的临时选择（点“应用”才生效） */
+let draft = { mode:'preset', preset:'fruit', count:8, images:[] };
+
+/* ============ 本地存储 ============ */
+function saveCfg(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(cfg)); }catch(e){}
+}
+function loadCfg(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(!raw) return;
+    const o = JSON.parse(raw);
+    if(o && (o.mode==='preset'||o.mode==='custom')){
+      cfg = {
+        mode:o.mode,
+        preset: o.preset && PRESETS[o.preset] ? o.preset : 'fruit',
+        count: COUNT_OPTIONS.includes(o.count) ? o.count : 8,
+        images: Array.isArray(o.images) ? o.images.slice(0,18) : []
+      };
+    }
+  }catch(e){}
+}
+
+/* ============ 由配置生成图案集 ============ */
+function buildTiles(){
+  if(cfg.mode === 'custom' && cfg.images.length >= 4){
+    const n = Math.min(cfg.count, cfg.images.length);
+    tiles = cfg.images.slice(0, n).map(u=>({t:'img', v:u}));
+  }else{
+    const p = PRESETS[cfg.preset] || PRESETS.fruit;
+    const kind = p.type === 'color' ? 'color' : 'emoji';
+    const n = Math.min(cfg.count, p.items.length);
+    tiles = p.items.slice(0, n).map(v=>({t:kind, v}));
+  }
+  if(tiles.length < 4){
+    tiles = PRESETS.fruit.items.slice(0,6).map(v=>({t:'emoji',v}));
+  }
+  updateDiag();
+}
+function updateDiag(){
+  if(cfg.mode === 'custom' && tiles.length && tiles[0].t === 'img'){
+    diag.textContent = `当前图案：我的图片 ${tiles.length} 种`;
+  }else{
+    diag.textContent = `当前图案：${PRESETS[cfg.preset].name} ${tiles.length} 种`;
+  }
+}
+
+/* ============ 棋盘构建 ============ */
+function buildBoard(){
+  boardEl.innerHTML = '';
+  cells = [];
+  for(let r=0;r<SIZE;r++){
+    cells[r] = [];
+    for(let c=0;c<SIZE;c++){
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r; cell.dataset.c = c;
+
+      const img = document.createElement('img');
+      img.alt = '';
+      cell.appendChild(img);
+
+      const emo = document.createElement('span');
+      emo.className = 'emo';
+      cell.appendChild(emo);
+
+      cell.onclick = ()=>onCellClick(r,c);
+      boardEl.appendChild(cell);
+      cells[r][c] = cell;
+    }
+  }
+}
+/* 只在图案真的变了才重绘，避免整页重排闪烁 */
+function renderCell(r,c){
+  const cell = cells[r][c];
+  const def = tiles[board[r][c]];
+  if(!def) return;
+  const key = def.t + '|' + def.v;
+  if(cell.dataset.k === key) return;
+  cell.dataset.k = key;
+  const img = cell.querySelector('img');
+  const emo = cell.querySelector('.emo');
+  if(def.t === 'img'){
+    img.src = def.v; img.style.display = 'block';
+    emo.style.display = 'none'; cell.style.background = '#2a2a2a';
+  }else if(def.t === 'emoji'){
+    img.style.display = 'none'; emo.style.display = 'flex'; emo.textContent = def.v;
+    cell.style.background = '#2a2a2a';
+  }else{
+    img.style.display = 'none'; emo.style.display = 'none';
+    cell.style.background = def.v;
+  }
+}
+function randTile(){ return Math.floor(Math.random()*tiles.length); }
+function initBoard(){
+  for(let r=0;r<SIZE;r++){
+    board[r] = [];
+    for(let c=0;c<SIZE;c++) board[r][c] = randTile();
+  }
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++) renderCell(r,c);
+}
+
+/* ============ 匹配逻辑 ============ */
+function findMatches(){
+  const hit = new Set();
+  for(let r=0;r<SIZE;r++){
+    for(let c=0;c<SIZE-2;c++){
+      const v = board[r][c];
+      if(v !== -1 && board[r][c+1]===v && board[r][c+2]===v){
+        hit.add(`${r},${c}`); hit.add(`${r},${c+1}`); hit.add(`${r},${c+2}`);
+      }
+    }
+  }
+  for(let c=0;c<SIZE;c++){
+    for(let r=0;r<SIZE-2;r++){
+      const v = board[r][c];
+      if(v !== -1 && board[r+1][c]===v && board[r+2][c]===v){
+        hit.add(`${r},${c}`); hit.add(`${r+1},${c}`); hit.add(`${r+2},${c}`);
+      }
+    }
+  }
+  return hit;
+}
+function step(){
+  const a = cells[0][0];
+  return a ? a.offsetWidth + GAP : 84;
+}
+
+/* ============ 交换 ============ */
+function trySwap(r1,c1,r2,c2){
+  animating = true;
+  const dr = r2-r1, dc = c2-c1;
+  const s = step();
+  const a = cells[r1][c1], b = cells[r2][c2];
+  a.classList.add('swapping'); b.classList.add('swapping');
+  a.style.transform = `translate(${dc*s}px,${dr*s}px)`;
+  b.style.transform = `translate(${-dc*s}px,${-dr*s}px)`;
+  setTimeout(()=>{
+    [board[r1][c1],board[r2][c2]] = [board[r2][c2],board[r1][c1]];
+    a.style.transform = ''; b.style.transform = '';
+    renderCell(r1,c1); renderCell(r2,c2);
+    if(findMatches().size){
+      a.classList.remove('swapping'); b.classList.remove('swapping');
+      clearMatches(); animating = false;
+    }else{
+      a.classList.add('shake'); b.classList.add('shake');
+      setTimeout(()=>{
+        a.classList.remove('shake'); b.classList.remove('shake');
+        a.style.transform = `translate(${dc*s}px,${dr*s}px)`;
+        b.style.transform = `translate(${-dc*s}px,${-dr*s}px)`;
+        setTimeout(()=>{
+          [board[r1][c1],board[r2][c2]] = [board[r2][c2],board[r1][c1]];
+          a.style.transform = ''; b.style.transform = '';
+          renderCell(r1,c1); renderCell(r2,c2);
+          a.classList.remove('swapping'); b.classList.remove('swapping');
+          animating = false;
+        }, SWAP_MS);
+      }, 220);
+    }
+  }, SWAP_MS);
+}
+
+/* ============ 消除+掉落 ============ */
+function clearMatches(chain){
+  chain = chain || 1;
+  const hit = findMatches();
+  if(!hit.size) return;
+  score += hit.size * SCORE_PER_TILE * chain;
+  scoreEl.textContent = score;
+  updateGoalUI();
+  checkTarget();
+  hit.forEach(key=>{
+    const [r,c] = key.split(',').map(Number);
+    cells[r][c].classList.add('pop');
+  });
+  setTimeout(()=>{
+    hit.forEach(key=>{
+      const [r,c] = key.split(',').map(Number);
+      board[r][c] = -1;
+      cells[r][c].classList.remove('pop');
+    });
+    dropAndFill();
+    setTimeout(()=>{ if(findMatches().size) clearMatches(chain + 1); }, 140);
+  }, 280);
+}
+function dropAndFill(){
+  const before = board.map(row=>row.slice());
+  for(let c=0;c<SIZE;c++){
+    let writeR = SIZE-1;
+    for(let r=SIZE-1;r>=0;r--){
+      if(board[r][c] !== -1){
+        board[writeR][c] = board[r][c];
+        if(writeR !== r) board[r][c] = -1;
+        writeR--;
+      }
+    }
+    for(let r=writeR;r>=0;r--) board[r][c] = randTile();
+  }
+  const changed = [];
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+    if(before[r][c] !== board[r][c]){
+      cells[r][c].classList.remove('drop');
+      renderCell(r,c);
+      changed.push(cells[r][c]);
+    }
+  }
+  /* 下一帧再挂动画，避免同帧强制回流导致整页闪 */
+  if(changed.length){
+    requestAnimationFrame(()=>{
+      changed.forEach(el=>el.classList.add('drop'));
+    });
+  }
+}
+
+/* ============ 全部打乱 ============ */
+function shuffleBoard(){
+  const vals = [];
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+    vals.push(board[r][c] === -1 ? randTile() : board[r][c]);
+  }
+  for(let i=vals.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [vals[i],vals[j]] = [vals[j],vals[i]];
+  }
+  const before = board.map(row=>row.slice());
+  let k = 0;
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++) board[r][c] = vals[k++];
+  for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++) renderCell(r,c);
+  requestAnimationFrame(()=>{
+    for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+      if(before[r][c] !== board[r][c]){
+        cells[r][c].classList.remove('drop');
+        cells[r][c].classList.add('drop');
+      }
+    }
+  });
+  setTimeout(()=>{ if(findMatches().size) clearMatches(); }, 140);
+}
+
+/* ============ 点击 ============ */
+function onCellClick(r,c){
+  if(!gameRunning || animating) return;
+  if(!selected){
+    selected = {r,c};
+    cells[r][c].classList.add('selected');
+  }else{
+    const {r:r1,c:c1} = selected;
+    cells[r1][c1].classList.remove('selected');
+    if(r1===r && c1===c){ selected = null; return; }
+    if(Math.abs(r1-r)+Math.abs(c1-c) === 1) trySwap(r1,c1,r,c);
+    selected = null;
+  }
+}
+
+/* ============ 目标分数 ============ */
+function updateGoalUI(){
+  const cur = Math.max(0, score - levelStartScore);
+  curEl.textContent = cur;
+  needEl.textContent = levelNeed;
+  const pct = Math.min(100, Math.round(cur / levelNeed * 100));
+  barFill.style.width = pct + '%';
+  if(cur >= levelNeed){
+    goalTxt.textContent = `目标已达成（超出 ${cur - levelNeed} 分）· 时间到自动进入下一关`;
+  }else{
+    goalTxt.textContent = `本关目标 ${levelNeed} 分，还差 ${levelNeed - cur} 分`;
+  }
+}
+function checkTarget(){
+  if(!gameRunning || targetReached) return;
+  if(score - levelStartScore >= levelNeed){
+    targetReached = true;
+    updateGoalUI();
+  }
+}
+
+/* ============ 计时与关卡 ============ */
+function startTimer(from){
+  clearInterval(timerId);
+  timeLeft = (typeof from === 'number' && from > 0) ? from : TIME_PER_LEVEL;
+  timerEl.textContent = timeLeft;
+  timerId = setInterval(()=>{
+    timeLeft--;
+    timerEl.textContent = timeLeft;
+    if(timeLeft <= 0) endLevel(targetReached);
+  }, 1000);
+}
+function startLevel(){
+  gameRunning = true; animating = false; selected = null; lastWasWin = false;
+  targetReached = false;
+  levelStartScore = score;
+  levelNeed = level * TARGET_STEP;
+  updateGoalUI();
+  buildBoard(); initBoard();
+  startTimer();
+  if(soundOn) bgm.play().catch(()=>{});
+}
+function endLevel(isWin){
+  gameRunning = false; clearInterval(timerId); lastWasWin = isWin;
+  if(isWin){
+    if(level >= TOTAL_LEVEL){
+      showPop(`全部 10 关通关！总分 ${score}`);
+      popNext.textContent = '完成';
+    }else{
+      showPop(`第 ${level} 关过关！本关得分 ${score - levelStartScore} 分（目标 ${levelNeed}）\n总分 ${score}`);
+      popNext.textContent = '下一关';
+    }
+  }else{
+    score = levelStartScore;
+    scoreEl.textContent = score;
+    updateGoalUI();
+    showPop(`第 ${level} 关时间到，未达 ${levelNeed} 分\n分数已退回本关起点 ${levelStartScore} 分`);
+    popNext.textContent = '重试本关';
+  }
+  popWin.classList.remove('hidden');
+}
+function showPop(t){ popText.textContent = t; popWin.classList.remove('hidden'); }
+
+/* ============ 按钮 ============ */
+startBtn.onclick = ()=>{ if(!gameRunning) startLevel(); };
+resetBtn.onclick = ()=>{
+  score = 0; level = 1; levelEl.textContent = level; scoreEl.textContent = score;
+  levelStartScore = 0; levelNeed = TARGET_STEP; lastWasWin = false; targetReached = false;
+  gameRunning = false; animating = false; selected = null;
+  clearInterval(timerId);
+  updateGoalUI();
+  buildBoard(); initBoard();
+  timerEl.textContent = TIME_PER_LEVEL;
+};
+shuffleBtn.onclick = ()=>{
+  if(!gameRunning || animating) return;
+  selected = null;
+  document.querySelectorAll('.cell.selected').forEach(el=>el.classList.remove('selected'));
+  shuffleBoard();
+};
+soundBtn.onclick = ()=>{
+  soundOn = !soundOn;
+  bgm.muted = !soundOn;
+  soundBtn.textContent = soundOn ? '声音：开' : '声音：关';
+  if(soundOn) bgm.play().catch(()=>{});
+};
+popNext.onclick = ()=>{
+  popWin.classList.add('hidden');
+  if(lastWasWin){
+    if(level >= TOTAL_LEVEL) return;
+    level++; levelEl.textContent = level;
+  }
+  startLevel();
+};
+
+/* ============ 图案设置面板 ============ */
+function renderPresets(){
+  presetList.innerHTML = '';
+  Object.keys(PRESETS).forEach(key=>{
+    const p = PRESETS[key];
+    const d = document.createElement('div');
+    d.className = 'preset' + (draft.mode==='preset' && draft.preset===key ? ' on' : '');
+    const row = document.createElement('div');
+    row.className = 'row';
+    if(p.type === 'color'){
+      p.items.slice(0,6).forEach(cl=>{
+        const sp = document.createElement('span');
+        sp.style.cssText = `display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 2px;background:${cl}`;
+        row.appendChild(sp);
+      });
+    }else{
+      row.textContent = p.items.slice(0,6).join('');
+    }
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = p.name;
+    d.appendChild(row); d.appendChild(nm);
+    d.onclick = ()=>{ draft.mode = 'preset'; draft.preset = key; renderPresets(); renderThumbs(); };
+    presetList.appendChild(d);
+  });
+}
+function renderCounts(){
+  countList.innerHTML = '';
+  COUNT_OPTIONS.forEach(n=>{
+    const d = document.createElement('div');
+    d.className = 'count' + (draft.count===n ? ' on' : '');
+    d.textContent = n + ' 种';
+    d.onclick = ()=>{ draft.count = n; renderCounts(); };
+    countList.appendChild(d);
+  });
+}
+function renderThumbs(){
+  thumbList.innerHTML = '';
+  if(!draft.images.length){
+    const t = document.createElement('div');
+    t.style.cssText = 'font-size:12px;color:#777;';
+    t.textContent = '还没有上传图片。上传 4 张以上即可用你自己的图玩。';
+    thumbList.appendChild(t);
+    return;
+  }
+  draft.images.forEach((u,idx)=>{
+    const im = document.createElement('img');
+    im.className = 'thumb';
+    im.src = u;
+    im.title = '点击删除';
+    im.onclick = ()=>{ draft.images.splice(idx,1); renderThumbs(); };
+    thumbList.appendChild(im);
+  });
+}
+function openPanel(){
+  draft = { mode:cfg.mode, preset:cfg.preset, count:cfg.count, images:cfg.images.slice() };
+  renderPresets(); renderCounts(); renderThumbs();
+  themeMask.classList.remove('hidden');
+}
+themeBtn.onclick = openPanel;
+cancelBtn.onclick = ()=> themeMask.classList.add('hidden');
+
+/* 图片压缩成正方形 dataURL，避免 localStorage 超限 */
+function compressFile(file, px){
+  return new Promise(resolve=>{
+    if(!file.type || !file.type.startsWith('image/')) return resolve(null);
+    const fr = new FileReader();
+    fr.onload = ()=>{
+      const im = new Image();
+      im.onload = ()=>{
+        try{
+          const s = Math.min(im.width, im.height);
+          const cv = document.createElement('canvas');
+          cv.width = px; cv.height = px;
+          const ctx = cv.getContext('2d');
+          ctx.drawImage(im, (im.width-s)/2, (im.height-s)/2, s, s, 0, 0, px, px);
+          resolve(cv.toDataURL('image/jpeg', 0.82));
+        }catch(e){ resolve(null); }
+      };
+      im.onerror = ()=> resolve(null);
+      im.src = fr.result;
+    };
+    fr.onerror = ()=> resolve(null);
+    fr.readAsDataURL(file);
+  });
+}
+
+fileInput.onchange = async (e)=>{
+  const files = Array.from(e.target.files || []);
+  if(!files.length) return;
+  const room = 18 - draft.images.length;
+  const take = files.slice(0, Math.max(0, room));
+  let failed = 0;
+  const out = [];
+  for(const f of take){
+    const u = await compressFile(f, 160);
+    if(u) out.push(u); else failed++;
+  }
+  draft.images = draft.images.concat(out);
+  if(out.length) draft.mode = 'custom';
+  renderThumbs(); renderPresets();
+  if(failed) diag.textContent = `有 ${failed} 张读不出来（HEIC 等格式请先转成 JPG）`;
+  fileInput.value = '';
+};
+
+applyBtn.onclick = ()=>{
+  if(draft.mode === 'custom' && draft.images.length < 4){
+    if(!draft.images.length){
+      draft.mode = 'preset';
+    }else{
+      diag.textContent = '自定义图片至少需要 4 张，已先按内置主题显示';
+      draft.mode = 'preset';
+    }
+  }
+  cfg = { mode:draft.mode, preset:draft.preset, count:draft.count, images:draft.images.slice(0,18) };
+  saveCfg();
+  buildTiles();
+  themeMask.classList.add('hidden');
+  /* 立即套用到棋盘；进行中就顺手重排一局，保留分数和倒计时 */
+  buildBoard(); initBoard();
+};
+
+
+/* ============ 存档 ============ */
+let saves = [null, null, null];
+let pausedForPanel = false;
+
+function loadSaves(){
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(raw){
+      const a = JSON.parse(raw);
+      if(Array.isArray(a)) saves = [a[0]||null, a[1]||null, a[2]||null];
+    }
+  }catch(e){ saves = [null,null,null]; }
+}
+function persistSaves(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(saves)); return true; }
+  catch(e){ return false; }
+}
+function timeTag(ts){
+  const d = new Date(ts);
+  const p2 = n => String(n).padStart(2,'0');
+  return `${d.getMonth()+1}月${d.getDate()}日 ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+function renderSaves(){
+  saveList.innerHTML = '';
+  saves.forEach((sv, i)=>{
+    const row = document.createElement('div');
+    row.className = 'save-row';
+
+    const t = document.createElement('div');
+    t.className = 't';
+    t.textContent = `存档位 ${i+1}`;
+
+    const d = document.createElement('div');
+    d.className = 'd';
+    if(sv){
+      d.textContent = `第 ${sv.level} 关 · 总分 ${sv.score} · 剩余 ${sv.timeLeft}s · ${timeTag(sv.ts)}`;
+    }else{
+      d.textContent = '空';
+    }
+
+    const ops = document.createElement('div');
+    ops.className = 'ops';
+
+    const bSave = document.createElement('button');
+    bSave.textContent = sv ? '覆盖' : '存到这里';
+    bSave.onclick = ()=> doSave(i);
+
+    const bLoad = document.createElement('button');
+    bLoad.className = 'ghost';
+    bLoad.textContent = '读档';
+    bLoad.onclick = ()=> { if(saves[i]) doLoad(i); };
+
+    const bDel = document.createElement('button');
+    bDel.className = 'del';
+    bDel.textContent = '删除';
+    bDel.onclick = ()=>{ saves[i] = null; persistSaves(); renderSaves(); };
+
+    ops.appendChild(bSave); ops.appendChild(bLoad); ops.appendChild(bDel);
+    row.appendChild(t); row.appendChild(d); row.appendChild(ops);
+    saveList.appendChild(row);
+  });
+}
+function snapshot(){
+  return {
+    level: level,
+    score: score,
+    levelStartScore: levelStartScore,
+    levelNeed: levelNeed,
+    targetReached: targetReached,
+    timeLeft: timeLeft,
+    running: gameRunning,
+    board: board.map(row=>row.slice()),
+    cfg: { mode:cfg.mode, preset:cfg.preset, count:cfg.count, images:cfg.images.slice() },
+    ts: Date.now()
+  };
+}
+function doSave(i){
+  saves[i] = snapshot();
+  const ok = persistSaves();
+  renderSaves();
+  if(!ok) alert('保存失败：本机存储空间不足，可删掉旧存档或减少自定义图片');
+}
+function doLoad(i){
+  const sv = saves[i];
+  if(!sv) return;
+
+  /* 先恢复图案主题，保证棋盘图案能对上 */
+  if(sv.cfg && sv.cfg.mode){
+    cfg = {
+      mode: sv.cfg.mode,
+      preset: sv.cfg.preset && PRESETS[sv.cfg.preset] ? sv.cfg.preset : 'fruit',
+      count: COUNT_OPTIONS.includes(sv.cfg.count) ? sv.cfg.count : 8,
+      images: Array.isArray(sv.cfg.images) ? sv.cfg.images.slice(0,18) : []
+    };
+    saveCfg();
+    buildTiles();
+  }
+
+  level = sv.level || 1;
+  score = sv.score || 0;
+  levelStartScore = typeof sv.levelStartScore === 'number' ? sv.levelStartScore : 0;
+  levelNeed = sv.levelNeed || level * TARGET_STEP;
+  targetReached = !!sv.targetReached;
+  lastWasWin = false;
+
+  levelEl.textContent = level;
+  scoreEl.textContent = score;
+  updateGoalUI();
+
+  /* 重建并还原棋盘 */
+  buildBoard();
+  const n = tiles.length;
+  for(let r=0;r<SIZE;r++){
+    board[r] = [];
+    for(let c=0;c<SIZE;c++){
+      const v = sv.board && sv.board[r] ? sv.board[r][c] : 0;
+      board[r][c] = (typeof v === 'number' && v >= 0 && v < n) ? v : 0;
+      renderCell(r,c);
+    }
+  }
+
+  /* 直接接着计时 */
+  selected = null; animating = false;
+  gameRunning = (sv.timeLeft || 0) > 0;
+  if(gameRunning){
+    startTimer(sv.timeLeft);
+    if(soundOn) bgm.play().catch(()=>{});
+  }else{
+    clearInterval(timerId);
+    timeLeft = sv.timeLeft || TIME_PER_LEVEL;
+    timerEl.textContent = timeLeft;
+  }
+
+  pausedForPanel = false;
+  saveMask.classList.add('hidden');
+}
+function openSavePanel(){
+  if(gameRunning){ clearInterval(timerId); pausedForPanel = true; }
+  renderSaves();
+  saveMask.classList.remove('hidden');
+}
+function closeSavePanel(){
+  saveMask.classList.add('hidden');
+  if(pausedForPanel){
+    pausedForPanel = false;
+    if(gameRunning && timeLeft > 0) startTimer(timeLeft);
+  }
+}
+saveBtn.onclick = openSavePanel;
+saveClose.onclick = closeSavePanel;
+
+/* ============ 启动 ============ */
+loadCfg();
+loadSaves();
+buildTiles();
+buildBoard(); initBoard();
+updateGoalUI();
+
+/* 开局自动消一次，避免一进来就三连堆积 */
+setTimeout(()=>{ if(findMatches().size) clearMatches(); }, 200);
+</script>
+</body>
+</html>
